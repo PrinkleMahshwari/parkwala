@@ -1,0 +1,75 @@
+@baseUrl = http://localhost:5185
+@adminEmail = admin.123@parkwala.pk
+@adminPassword = placeholder-password
+
+### 1. Health check (expect 200 Healthy + security headers)
+GET {{baseUrl}}/api/health
+
+### 2. Login #1 (expect 200 — check expiresAt +24h and refreshTokenExpiresAt +4d)
+# @name login
+POST {{baseUrl}}/api/auth/login
+Content-Type: application/json
+
+{
+  "email": "{{adminEmail}}",
+  "password": "{{adminPassword}}"
+}
+
+### 3. Verify 24h access token works on protected route (expect 200)
+GET {{baseUrl}}/api/auth/me
+Authorization: Bearer {{login.response.body.$.token}}
+
+### 4. Rotate refresh token #1 -> gets NEW access + refresh pair (expect 200)
+# @name refresh
+POST {{baseUrl}}/api/auth/refresh
+Content-Type: application/json
+
+{
+  "refreshToken": "{{login.response.body.$.refreshToken}}"
+}
+
+### 5. Reuse detection: replay OLD refresh token #1 (expect 401 + revokes entire session)
+POST {{baseUrl}}/api/auth/refresh
+Content-Type: application/json
+
+{
+  "refreshToken": "{{login.response.body.$.refreshToken}}"
+}
+
+### 6. Confirm rotated refresh token #2 was ALSO revoked by reuse detection (expect 401)
+POST {{baseUrl}}/api/auth/refresh
+Content-Type: application/json
+
+{
+  "refreshToken": "{{refresh.response.body.$.refreshToken}}"
+}
+
+### 7. Login #2 for clean logout + Brevo test (expect 200)
+# @name login2
+POST {{baseUrl}}/api/auth/login
+Content-Type: application/json
+
+{
+  "email": "{{adminEmail}}",
+  "password": "{{adminPassword}}"
+}
+
+### 8. Logout using refresh token #3 (expect 200)
+POST {{baseUrl}}/api/auth/logout
+Content-Type: application/json
+
+{
+  "refreshToken": "{{login2.response.body.$.refreshToken}}"
+}
+
+### 9. Confirm logged-out refresh token #3 is rejected (expect 401)
+POST {{baseUrl}}/api/auth/refresh
+Content-Type: application/json
+
+{
+  "refreshToken": "{{login2.response.body.$.refreshToken}}"
+}
+
+### 10. Brevo test-email (expect 200 with "sent": true)
+POST {{baseUrl}}/api/admin/test-email?toEmail=parkwala.official@gmail.com
+Authorization: Bearer {{login2.response.body.$.token}}
