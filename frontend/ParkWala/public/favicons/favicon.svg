@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" fill="none">
+  <defs>
+    <linearGradient id="parkwala-bg" x1="256" y1="0" x2="256" y2="512" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#091741"/>
+      <stop offset="1" stop-color="#1D4ED8"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="149.33" fill="url(#parkwala-bg)"/>
+  <g transform="scale(16)">
+    <path d="M16 5.3335C11.5667 5.3335 8 8.90016 8 13.3335C8 19.3335 16 26.6668 16 26.6668C16 26.6668 24 19.3335 24 13.3335C24 8.90016 20.4333 5.3335 16 5.3335Z" fill="#F8FAFC"/>
+    <path d="M13.6665 18V9H17.3332C18.1288 9 18.8919 9.31607 19.4545 9.87868C20.0171 10.4413 20.3332 11.2044 20.3332 12C20.3332 12.7956 20.0171 13.5587 19.4545 14.1213C18.8919 14.6839 18.1288 15 17.3332 15H13.6665" stroke="#1D4ED8" stroke-width="2.16667" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M10 27.3335H22" stroke="#F59E0B" stroke-width="1.66667" stroke-linecap="round"/>
+  </g>
+</svg>
