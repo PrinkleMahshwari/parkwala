@@ -246,7 +246,7 @@ var allowedOrigins = rawOrigins?
 if (allowedOrigins is null || allowedOrigins.Length == 0)
 {
     allowedOrigins = ["http://localhost:5173",
-        "https://parkwala.vercel.app/",
+        "https://parkwala.vercel.app",
     ];
 }
 
