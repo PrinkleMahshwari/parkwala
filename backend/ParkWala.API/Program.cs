@@ -245,7 +245,9 @@ var allowedOrigins = rawOrigins?
 
 if (allowedOrigins is null || allowedOrigins.Length == 0)
 {
-    allowedOrigins = ["http://localhost:5173"];
+    allowedOrigins = ["http://localhost:5173",
+        "https://parkwala.vercel.app/",
+    ];
 }
 
 builder.Services.AddCors(opt => opt.AddPolicy("ParkWalaCors", p =>
