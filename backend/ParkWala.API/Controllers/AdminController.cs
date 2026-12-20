@@ -11,6 +11,13 @@ using ParkWala.API.Services;
 
 namespace ParkWala.API.Controllers
 {
+    public class FeatureFeedbackDto
+    {
+        public bool IsApproved { get; set; } = true;
+        public bool IsFeatured { get; set; }
+        public int DisplayOrder { get; set; } = 0;
+    }
+
     [ApiController]
     [Route("api/[controller]")]
     [Authorize(Roles = "Admin")]
@@ -33,11 +40,12 @@ namespace ParkWala.API.Controllers
             _config = config;
         }
 
-        // Brevo HTTPS REST API Email Test (uses Brevo:Sandbox from .env)
+        // Brevo HTTPS REST API Email Test (optional query param falls back to official email)
         [HttpPost("test-email")]
-        public async Task<IActionResult> TestEmail([FromQuery, Required, EmailAddress] string toEmail)
+        public async Task<IActionResult> TestEmail([FromQuery, EmailAddress] string? toEmail = null)
         {
-            var cleanEmail = toEmail.Trim().ToLowerInvariant();
+            var fallbackEmail = _config["Brevo:SenderEmail"] ?? "parkwala.official@gmail.com";
+            var cleanEmail = (string.IsNullOrWhiteSpace(toEmail) ? fallbackEmail : toEmail).Trim().ToLowerInvariant();
             var isSandbox = bool.TryParse(_config["Brevo:Sandbox"], out var sb) && sb;
 
             var sent = await _email.SendEmailAsync(
@@ -55,18 +63,18 @@ namespace ParkWala.API.Controllers
                     ? (isSandbox
                         ? "Brevo accepted the request in Sandbox drop mode (no real email delivered)."
                         : "Brevo accepted the email for real delivery. Check Inbox and Spam/Promotions.")
-                    : "Brevo failed or is not configured. Check App_Data/Logs/parkwala-*.log for details."
+                    : "Brevo failed or is not configured. Check logs for details."
             });
         }
 
-        // Platform KPIs & 15% Commission Revenue Summary
-        [HttpGet("dashboard")]
-        public async Task<IActionResult> GetDashboard()
+        // KPI endpoint matching frontend AdminKpiGrid contract
+        [HttpGet("kpis")]
+        public async Task<IActionResult> GetKpis()
         {
             var totalUsers = await _db.Users.CountAsync(u => !u.IsDeleted && u.Role != UserRole.Admin);
             var totalOwners = await _db.Owners.CountAsync(o => !o.IsDeleted);
             var verifiedOwners = await _db.Owners.CountAsync(o => !o.IsDeleted && o.VerificationStatus == VerificationStatus.Approved);
-            var totalCustomers = await _db.Customers.CountAsync(c => !c.IsDeleted);
+            var activeCustomers = await _db.Customers.CountAsync(c => !c.IsDeleted);
             var totalSpaces = await _db.ParkingSpaces.CountAsync(s => !s.IsDeleted);
             var approvedSpaces = await _db.ParkingSpaces.CountAsync(s => !s.IsDeleted && s.VerificationStatus == VerificationStatus.Approved);
             var totalBookings = await _db.Bookings.CountAsync(b => !b.IsDeleted);
@@ -76,34 +84,46 @@ namespace ParkWala.API.Controllers
 
             var paidPayments = _db.Payments.Where(p => !p.IsDeleted && p.Status == PaymentStatus.Paid);
             var grossBookingVolume = await paidPayments.SumAsync(p => (decimal?)p.Amount) ?? 0m;
-            var platformCommissionRevenue = await paidPayments.SumAsync(p => (decimal?)p.PlatformFee) ?? 0m; // 15% share
-            var totalOwnerPayoutShare = await paidPayments.SumAsync(p => (decimal?)p.OwnerNetAmount) ?? 0m; // 85% share
+            var platformCommissionRevenue = await paidPayments.SumAsync(p => (decimal?)p.PlatformFee) ?? 0m;
+            var totalOwnerPayoutShare = await paidPayments.SumAsync(p => (decimal?)p.OwnerNetAmount) ?? 0m;
+
+            var avgBookings = totalUsers > 0
+                ? Math.Round((decimal)totalBookings / totalUsers, 1)
+                : totalBookings;
 
             return Ok(new
             {
                 commissionRatePercent = 15,
                 totalUsers,
+                activeCustomers,
+                totalCustomers = activeCustomers,
                 totalOwners,
                 verifiedOwners,
-                totalCustomers,
                 totalSpaces,
                 approvedSpaces,
                 totalBookings,
+                avgBookings,
                 pendingVerifications,
                 pendingWithdrawals,
                 openQueries,
                 grossBookingVolume,
+                totalRevenue = grossBookingVolume,
                 platformCommissionRevenue,
                 totalOwnerPayoutShare
             });
         }
 
-        // List all Owners & Customers with search/filter
+        // Platform KPIs & 15% Commission Revenue Summary
+        [HttpGet("dashboard")]
+        public Task<IActionResult> GetDashboard() => GetKpis();
+
+        // List all Owners & Customers with search/filter/sort
         [HttpGet("users")]
         public async Task<IActionResult> GetUsers(
             [FromQuery] string? role = null,
             [FromQuery] string? status = null,
-            [FromQuery] string? search = null)
+            [FromQuery] string? search = null,
+            [FromQuery] string sortDir = "desc")
         {
             var query = _db.Users
                 .AsNoTracking()
@@ -126,8 +146,11 @@ namespace ParkWala.API.Controllers
                     u.PhoneNumber.Contains(term));
             }
 
+            query = sortDir.Equals("asc", StringComparison.OrdinalIgnoreCase)
+                ? query.OrderBy(u => u.CreatedAt)
+                : query.OrderByDescending(u => u.CreatedAt);
+
             var users = await query
-                .OrderByDescending(u => u.CreatedAt)
                 .Select(u => new
                 {
                     u.Id,
@@ -176,11 +199,12 @@ namespace ParkWala.API.Controllers
                     user.BlockedUntil = null;
                     break;
                 case "activate":
+                case "unblock":
                     user.AccountStatus = AccountStatus.Active;
                     user.BlockedUntil = null;
                     break;
                 default:
-                    throw new ArgumentException("Action must be Warn, TempBlock, PermBlock, or Activate.");
+                    throw new ArgumentException("Action must be Warn, TempBlock, PermBlock, Unblock, or Activate.");
             }
 
             var cleanReason = InputSanitizer.CleanText(dto.Reason);
@@ -212,7 +236,6 @@ namespace ParkWala.API.Controllers
 
             await _db.SaveChangesAsync();
 
-            // Immediately revoke active 4-day refresh tokens when a user is blocked
             var revokedSessions = 0;
             if (user.AccountStatus is AccountStatus.TemporarilyBlocked or AccountStatus.PermanentlyBlocked)
             {
@@ -255,6 +278,8 @@ namespace ParkWala.API.Controllers
                 {
                     v.Id,
                     v.RequestType,
+                    OwnerId = v.OwnerId,
+                    OwnerName = v.Owner.User.FullName,
                     Status = v.Status.ToString(),
                     v.DocumentUrl,
                     v.AdminRemarks,
@@ -284,6 +309,7 @@ namespace ParkWala.API.Controllers
 
         // Approve or Reject Owner / ParkingSpace Verification
         [HttpPatch("verifications/{id:int}/review")]
+        [HttpPatch("verifications/{id:int}")]
         public async Task<IActionResult> ReviewVerification(int id, [FromBody] ReviewVerificationDto dto)
         {
             var admin = await GetCurrentAdminAsync();
@@ -406,14 +432,129 @@ namespace ParkWala.API.Controllers
             return Ok(new { txn.Id, txn.ReferenceCode, Status = txn.Status.ToString(), txn.BalanceAfter });
         }
 
+        // Feedback / Testimonials Moderation
+        [HttpGet("feedback")]
+        public async Task<IActionResult> GetFeedback()
+        {
+            var items = await _db.Feedbacks
+                .AsNoTracking()
+                .Where(f => !f.IsDeleted)
+                .OrderByDescending(f => f.IsFeatured)
+                .ThenBy(f => f.DisplayOrder)
+                .ThenByDescending(f => f.CreatedAt)
+                .Select(f => new
+                {
+                    f.Id,
+                    f.SenderName,
+                    f.SenderEmail,
+                    f.RoleLabel,
+                    f.Rating,
+                    f.Message,
+                    f.IsApproved,
+                    f.IsFeatured,
+                    f.DisplayOrder,
+                    f.FeaturedAt,
+                    f.CreatedAt
+                })
+                .ToListAsync();
+
+            return Ok(items);
+        }
+
+        [HttpPatch("feedback/{id:int}/feature")]
+        public async Task<IActionResult> FeatureFeedback(int id, [FromBody] FeatureFeedbackDto dto)
+        {
+            var admin = await GetCurrentAdminAsync();
+            var item = await _db.Feedbacks.FirstOrDefaultAsync(f => f.Id == id && !f.IsDeleted)
+                ?? throw new KeyNotFoundException("Feedback not found.");
+
+            if (dto.IsFeatured)
+                item.FeatureOnHomepage(admin.Id, dto.DisplayOrder);
+            else
+                item.UnfeatureFromHomepage();
+
+            item.IsApproved = dto.IsApproved || dto.IsFeatured;
+            admin.RecordAuditAction();
+
+            await _db.SaveChangesAsync();
+
+            return Ok(new
+            {
+                item.Id,
+                item.IsApproved,
+                item.IsFeatured,
+                item.DisplayOrder,
+                item.FeaturedAt
+            });
+        }
+
+        // Support Queries
+        [HttpGet("queries")]
+        public async Task<IActionResult> GetQueries()
+        {
+            var items = await _db.Queries
+                .AsNoTracking()
+                .Where(q => !q.IsDeleted)
+                .OrderByDescending(q => q.CreatedAt)
+                .Select(q => new
+                {
+                    q.Id,
+                    q.SenderName,
+                    q.SenderEmail,
+                    q.Subject,
+                    q.Message,
+                    Status = q.Status.ToString(),
+                    q.AdminReply,
+                    q.ResolvedAt,
+                    q.CreatedAt
+                })
+                .ToListAsync();
+
+            return Ok(items);
+        }
+
+        [HttpPatch("queries/{id:int}/resolve")]
+        public async Task<IActionResult> ResolveQuery(int id, [FromBody] ResolveQueryDto dto)
+        {
+            var admin = await GetCurrentAdminAsync();
+            var query = await _db.Queries.FirstOrDefaultAsync(q => q.Id == id && !q.IsDeleted)
+                ?? throw new KeyNotFoundException("Query not found.");
+
+            var cleanReply = InputSanitizer.CleanText(dto.AdminReply);
+            query.Resolve(cleanReply);
+            admin.RecordAuditAction();
+
+            await _db.SaveChangesAsync();
+
+            return Ok(new
+            {
+                query.Id,
+                Status = query.Status.ToString(),
+                query.AdminReply,
+                query.ResolvedAt
+            });
+        }
+
         // Audit Trail
         [HttpGet("activity-logs")]
-        public async Task<IActionResult> GetActivityLogs([FromQuery] int take = 100)
+        public async Task<IActionResult> GetActivityLogs([FromQuery] int take = 100, [FromQuery] string? search = null)
         {
             var limit = Math.Clamp(take, 1, 500);
-            var logs = await _db.ActivityLogs
+            var query = _db.ActivityLogs
                 .AsNoTracking()
                 .Include(l => l.User)
+                .AsQueryable();
+
+            if (!string.IsNullOrWhiteSpace(search))
+            {
+                var term = search.Trim();
+                query = query.Where(l =>
+                    l.Action.Contains(term) ||
+                    (l.EntityName != null && l.EntityName.Contains(term)) ||
+                    (l.Details != null && l.Details.Contains(term)));
+            }
+
+            var logs = await query
                 .OrderByDescending(l => l.Timestamp)
                 .Take(limit)
                 .Select(l => new
@@ -432,12 +573,55 @@ namespace ParkWala.API.Controllers
             return Ok(logs);
         }
 
-        private async Task<Admin> GetCurrentAdminAsync()
+        // Admin Notifications Feed
+        [HttpGet("notifications")]
+        public async Task<IActionResult> GetNotifications([FromQuery] int take = 50)
+        {
+            var userId = GetCurrentUserId();
+            var limit = Math.Clamp(take, 1, 200);
+
+            var items = await _db.Notifications
+                .AsNoTracking()
+                .Where(n => !n.IsDeleted && n.UserId == userId)
+                .OrderByDescending(n => n.CreatedAt)
+                .Take(limit)
+                .Select(n => new
+                {
+                    n.Id,
+                    n.Title,
+                    n.Message,
+                    n.Type,
+                    n.IsRead,
+                    n.CreatedAt
+                })
+                .ToListAsync();
+
+            return Ok(items);
+        }
+
+        [HttpPatch("notifications/{id:int}/read")]
+        public async Task<IActionResult> MarkNotificationRead(int id)
+        {
+            var userId = GetCurrentUserId();
+            var note = await _db.Notifications.FirstOrDefaultAsync(n => n.Id == id && n.UserId == userId && !n.IsDeleted)
+                ?? throw new KeyNotFoundException("Notification not found.");
+
+            note.MarkAsRead();
+            await _db.SaveChangesAsync();
+            return Ok(new { note.Id, note.IsRead });
+        }
+
+        private int GetCurrentUserId()
         {
             var rawId = User.FindFirstValue(ClaimTypes.NameIdentifier);
             if (!int.TryParse(rawId, out var userId))
                 throw new UnauthorizedAccessException("Invalid Admin token.");
+            return userId;
+        }
 
+        private async Task<Admin> GetCurrentAdminAsync()
+        {
+            var userId = GetCurrentUserId();
             return await _db.Admins.FirstOrDefaultAsync(a => a.UserId == userId && !a.IsDeleted)
                 ?? throw new UnauthorizedAccessException("Admin profile not found.");
         }
