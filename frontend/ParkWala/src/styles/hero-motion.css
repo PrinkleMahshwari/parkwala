@@ -1,0 +1,91 @@
+/* ParkWala Hero Motion (Desktop/Laptop First, Responsive via Media Queries) */
+.parkwala-hero {
+  position: relative;
+  width: 100%;
+  max-width: 100%;
+  aspect-ratio: 16 / 9;
+  min-height: 460px;
+  overflow: hidden;
+  border-radius: 0;
+  background: var(--grad-hero-navy-blue, #0c1f56);
+  display: flex;
+  align-items: center;
+}
+
+.hero-scene {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.hero-car {
+  position: absolute;
+  bottom: 18%;
+  left: 0;
+  width: clamp(140px, 18vw, 240px);
+  animation: car-drive 6.6s ease-in-out infinite;
+  will-change: transform;
+}
+
+.hero-bike {
+  position: absolute;
+  bottom: 19%;
+  left: 0;
+  width: clamp(110px, 14vw, 190px);
+  animation: bike-drive 6.6s ease-in-out infinite;
+  will-change: transform;
+}
+
+.hero-sign {
+  position: absolute;
+  top: 16%;
+  right: 14%;
+  width: clamp(64px, 8vw, 116px);
+  animation: sign-bob 2.2s ease-in-out infinite;
+  will-change: transform;
+}
+
+.hero-bay {
+  position: absolute;
+  bottom: 8%;
+  right: 26%;
+  width: clamp(100px, 12vw, 170px);
+}
+
+@keyframes car-drive {
+  0%, 100% { transform: translateX(-300px); }
+  50% { transform: translateX(480px); }
+}
+
+@keyframes bike-drive {
+  0%, 100% { transform: translateX(540px); }
+  50% { transform: translateX(-160px); }
+}
+
+@keyframes sign-bob {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-18px); }
+}
+
+@media (max-width: 1024px) {
+  .parkwala-hero {
+    min-height: 380px;
+  }
+}
+
+@media (max-width: 768px) {
+  .parkwala-hero {
+    aspect-ratio: 4 / 3;
+    min-height: 300px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hero-car,
+  .hero-bike,
+  .hero-sign {
+    animation: none;
+  }
+}
