@@ -56,9 +56,13 @@ builder.Services.AddDbContext<ApplicationDbContext>(opt =>
         builder.Configuration.GetConnectionString("ParkWalaDbConnection"),
         sql => sql.EnableRetryOnFailure(3)));
 
-// 4. Controllers + Uniform Validation Errors + Circular Reference Protection
+// 4. Controllers + Uniform Validation Errors + Circular Reference Protection + Enum Strings
 builder.Services.AddControllers()
-    .AddJsonOptions(o => o.JsonSerializerOptions.ReferenceHandler = ReferenceHandler.IgnoreCycles);
+    .AddJsonOptions(o =>
+    {
+        o.JsonSerializerOptions.ReferenceHandler = ReferenceHandler.IgnoreCycles;
+        o.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter());
+    });
 
 builder.Services.Configure<ApiBehaviorOptions>(options =>
 {

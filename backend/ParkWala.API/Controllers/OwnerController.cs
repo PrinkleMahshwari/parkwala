@@ -1,4 +1,5 @@
-﻿using System.Security.Claims;
+﻿using System.ComponentModel.DataAnnotations;
+using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -9,6 +10,14 @@ using ParkWala.API.Models;
 
 namespace ParkWala.API.Controllers
 {
+    public class SubmitOwnerVerificationDto
+    {
+        public int? ParkingSpaceId { get; set; }
+
+        [MaxLength(500)]
+        public string? DocumentUrl { get; set; }
+    }
+
     [ApiController]
     [Route("api/[controller]")]
     [Authorize(Roles = "Owner")]
@@ -51,6 +60,7 @@ namespace ParkWala.API.Controllers
                 owner.TotalEarnings,
                 owner.AverageRating,
                 commissionRatePercent = 15,
+                listedSpaces = totalSpaces,
                 totalSpaces,
                 activeBookings,
                 completedBookings
@@ -98,6 +108,61 @@ namespace ParkWala.API.Controllers
                 owner.CnicNumber,
                 owner.VerificationDocumentUrl,
                 VerificationStatus = owner.VerificationStatus.ToString()
+            });
+        }
+
+        // Submit Owner KYC or ParkingSpace listing for Admin approval
+        [HttpPost("verifications")]
+        public async Task<IActionResult> SubmitVerification([FromBody] SubmitOwnerVerificationDto dto)
+        {
+            var owner = await GetCurrentOwnerAsync();
+
+            if (dto.ParkingSpaceId.HasValue && dto.ParkingSpaceId.Value > 0)
+            {
+                if (owner.VerificationStatus != VerificationStatus.Approved)
+                    throw new ForbiddenException("Your Owner profile must be approved before submitting parking spaces.");
+
+                var space = await _db.ParkingSpaces
+                    .FirstOrDefaultAsync(s => s.Id == dto.ParkingSpaceId.Value && s.OwnerId == owner.Id && !s.IsDeleted)
+                    ?? throw new KeyNotFoundException("Parking space not found.");
+
+                space.VerificationStatus = VerificationStatus.Pending;
+
+                _db.VerificationRequests.Add(new VerificationRequest
+                {
+                    OwnerId = owner.Id,
+                    ParkingSpaceId = space.Id,
+                    RequestType = "ParkingSpaceListing",
+                    DocumentUrl = dto.DocumentUrl ?? space.ThumbnailUrl,
+                    Status = VerificationStatus.Pending
+                });
+
+                await _db.SaveChangesAsync();
+                return Ok(new { space.Id, VerificationStatus = space.VerificationStatus.ToString() });
+            }
+
+            if (owner.VerificationStatus != VerificationStatus.Approved)
+                owner.VerificationStatus = VerificationStatus.Pending;
+
+            if (!string.IsNullOrWhiteSpace(dto.DocumentUrl))
+                owner.VerificationDocumentUrl = dto.DocumentUrl.Trim();
+
+            var req = new VerificationRequest
+            {
+                OwnerId = owner.Id,
+                RequestType = "OwnerProfile",
+                DocumentUrl = dto.DocumentUrl ?? owner.VerificationDocumentUrl,
+                Status = VerificationStatus.Pending
+            };
+
+            _db.VerificationRequests.Add(req);
+            await _db.SaveChangesAsync();
+
+            return StatusCode(StatusCodes.Status201Created, new
+            {
+                req.Id,
+                req.RequestType,
+                Status = req.Status.ToString()
             });
         }
 
@@ -155,6 +220,8 @@ namespace ParkWala.API.Controllers
                 .Select(b => new
                 {
                     b.Id,
+                    b.ParkingSpaceId,
+                    b.CustomerId,
                     ParkingSpaceTitle = b.ParkingSpace.Title,
                     CustomerName = b.Customer.User.FullName,
                     CustomerPhone = b.Customer.User.PhoneNumber,

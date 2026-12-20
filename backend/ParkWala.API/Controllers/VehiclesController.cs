@@ -12,7 +12,7 @@ using ParkWala.API.Models;
 namespace ParkWala.API.Controllers
 {
     [Route("api/[controller]")]
-    [Authorize(Roles = "Admin")]
+    [Authorize]
     [ApiController]
     public class VehiclesController : ControllerBase
     {
