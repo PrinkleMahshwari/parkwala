@@ -148,7 +148,7 @@ export const dashboardService = {
   // Shared Payments & Profile
   getPaymentMethods: () => unwrap(apiClient.get('/api/payment-methods')),
   addPaymentMethod: (payload) => unwrap(apiClient.post('/api/payment-methods', payload)),
-  updateProfile: (payload) => unwrap(apiClient.patch('/api/auth/profile', payload)),
+  updateProfile: (payload) => unwrap(apiClient.put('/api/auth/profile', payload)),
   uploadProfilePhoto: (formData) =>
     unwrap(
       apiClient.post('/api/auth/profile/photo', formData, {
@@ -159,7 +159,7 @@ export const dashboardService = {
   // Customer
   getCustomerDashboard: (options = {}) => fetchCustomerDashboardLimited(Boolean(options?.force)),
   discoverSpaces: (params) =>
-    unwrap(apiClient.get('/api/spaces/discover', { params, skipGlobalToast: true })),
+    unwrap(apiClient.get('/api/parkingspaces/discover', { params, skipGlobalToast: true })),
   getCustomerVehicles: () => unwrap(apiClient.get('/api/customer/vehicles')),
   addCustomerVehicle: (payload) => unwrap(apiClient.post('/api/customer/vehicles', payload)),
   deleteCustomerVehicle: (id) => unwrap(apiClient.delete(`/api/customer/vehicles/${id}`)),
