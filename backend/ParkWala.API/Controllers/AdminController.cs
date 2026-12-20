@@ -117,7 +117,7 @@ namespace ParkWala.API.Controllers
         [HttpGet("dashboard")]
         public Task<IActionResult> GetDashboard() => GetKpis();
 
-        // List all Owners & Customers with search/filter/sort
+        // List all Owners & Customers (and Admin when explicitly filtered) with search/filter/sort
         [HttpGet("users")]
         public async Task<IActionResult> GetUsers(
             [FromQuery] string? role = null,
@@ -127,12 +127,12 @@ namespace ParkWala.API.Controllers
         {
             var query = _db.Users
                 .AsNoTracking()
-                .Include(u => u.OwnerProfiles)
-                .Include(u => u.CustomerProfiles)
-                .Where(u => !u.IsDeleted && u.Role != UserRole.Admin);
+                .Where(u => !u.IsDeleted);
 
             if (!string.IsNullOrWhiteSpace(role) && Enum.TryParse<UserRole>(role, true, out var parsedRole))
                 query = query.Where(u => u.Role == parsedRole);
+            else
+                query = query.Where(u => u.Role != UserRole.Admin);
 
             if (!string.IsNullOrWhiteSpace(status) && Enum.TryParse<AccountStatus>(status, true, out var parsedStatus))
                 query = query.Where(u => u.AccountStatus == parsedStatus);
@@ -141,9 +141,12 @@ namespace ParkWala.API.Controllers
             {
                 var term = search.Trim();
                 query = query.Where(u =>
-                    u.FullName.Contains(term) ||
-                    u.Email.Contains(term) ||
-                    u.PhoneNumber.Contains(term));
+                    (u.FullName != null && EF.Functions.Like(u.FullName, $"%{term}%")) ||
+                    (u.Email != null && EF.Functions.Like(u.Email, $"%{term}%")) ||
+                    (u.PhoneNumber != null && EF.Functions.Like(u.PhoneNumber, $"%{term}%")) ||
+                    u.OwnerProfiles.Any(o => !o.IsDeleted &&
+                        ((o.BusinessName != null && EF.Functions.Like(o.BusinessName, $"%{term}%")) ||
+                         (o.CnicNumber != null && EF.Functions.Like(o.CnicNumber, $"%{term}%")))));
             }
 
             query = sortDir.Equals("asc", StringComparison.OrdinalIgnoreCase)
@@ -165,6 +168,25 @@ namespace ParkWala.API.Controllers
                     OwnerVerification = u.OwnerProfiles
                         .Where(o => !o.IsDeleted)
                         .Select(o => o.VerificationStatus.ToString())
+                        .FirstOrDefault(),
+                    OwnerProfile = u.OwnerProfiles
+                        .Where(o => !o.IsDeleted)
+                        .Select(o => new
+                        {
+                            o.Id,
+                            o.BusinessName,
+                            o.CnicNumber,
+                            VerificationStatus = o.VerificationStatus.ToString(),
+                            o.WalletBalance
+                        })
+                        .FirstOrDefault(),
+                    CustomerProfile = u.CustomerProfiles
+                        .Where(c => !c.IsDeleted)
+                        .Select(c => new
+                        {
+                            c.Id,
+                            c.UserId
+                        })
                         .FirstOrDefault()
                 })
                 .ToListAsync();
