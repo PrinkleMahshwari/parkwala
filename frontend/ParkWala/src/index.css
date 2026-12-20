@@ -1,0 +1,68 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Pacifico&family=Playfair+Display:wght@700;800&display=swap');
+
+:root {
+  /* Prime colors */
+  --prime-blue: #1d4ed8;
+  --prime-blue-pressed: #173ead;
+  --prime-blue-tint: #d2dcf7;
+  --prime-navy: #0c1f56;
+  --prime-navy-deep: #091741;
+
+  /* Accent colors */
+  --accent-green: #15803d;
+  --accent-green-pressed: #166534;
+  --accent-amber: #f59e0b;
+
+  /* Neutral colors */
+  --neutral-900: #1e293b;
+  --neutral-800: #475569;
+  --neutral-500: #64748b;
+  --neutral-400: #94a3b8;
+  --neutral-border: #cbd5e1;
+  --neutral-cloud: #edf2f8;
+  --neutral-snow: #f8fafc;
+  --neutral-mist: #e2e8f0;
+
+  /* Semantic colors */
+  --semantic-success: #16a34a;
+  --semantic-success-bg: #dcfce7;
+  --semantic-success-text: #14532d;
+  --semantic-error: #dc2626;
+  --semantic-error-bg: #fee2e2;
+  --semantic-error-text: #7f1d1d;
+  --semantic-warning: #d97706;
+  --semantic-warning-bg: #fef3c7;
+  --semantic-warning-text: #78350f;
+  --semantic-info: #0284c7;
+  --semantic-info-bg: #e0f2fe;
+  --semantic-info-text: #075985;
+
+  /* Gradients & Effects */
+  --grad-hero-navy-blue: linear-gradient(135deg, #0c1f56 0%, #1d4ed8 100%);
+  --grad-hero-deep-night: linear-gradient(180deg, #091741 0%, #0c1f56 100%);
+  --grad-cta-green: linear-gradient(180deg, #16a34a 0%, #15803d 100%);
+
+  --shadow-card: 0 6px 20px rgba(12, 31, 86, 0.08);
+  --shadow-raised: 0 12px 28px rgba(12, 31, 86, 0.14);
+  --shadow-nav: 0 -4px 18px rgba(12, 31, 86, 0.08);
+  --shadow-sheet: 0 16px 40px rgba(9, 23, 65, 0.22);
+  --shadow-button: 0 8px 18px rgba(21, 128, 61, 0.25);
+  --focus-ring: 0 0 0 3px rgba(29, 78, 216, 0.28);
+  --blur-overlay: rgba(12, 31, 86, 0.55);
+
+  /* Typography */
+  --font-serif: 'Playfair Display', Georgia, serif;
+  --font-sans: 'Inter', system-ui, -apple-system, sans-serif;
+  --font-logo: 'Pacifico', cursive;
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body {
+  margin: 0;
+  font-family: var(--font-sans);
+  font-size: 15px;
+  line-height: 1.5;
+  color: var(--neutral-900);
+  background: var(--neutral-snow);
+}
